@@ -1,0 +1,1478 @@
+<!doctype html>
+<html lang="ru" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>LUMAR HOTEL • 3D Архитектурная Визуализация</title>
+<style>
+  :root {
+    --bg-dark: #060504;
+    --panel-bg: rgba(14, 11, 9, 0.86);
+    --panel-border: rgba(226, 188, 112, 0.42);
+    --gold: #e2bc70;
+    --gold-light: #fff0cf;
+    --gold-dim: #9c7d44;
+    --text-main: #f7f3eb;
+    --text-muted: #c4b8a6;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg-dark); color: var(--text-main);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 14px;
+  }
+  #canvas-container {
+    position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1;
+    background: radial-gradient(circle at 50% 35%, #1d1711 0%, #050403 88%);
+  }
+  canvas { display: block; width: 100%; height: 100%; outline: none; }
+
+  /* Кинематографическая виньетка по краям экрана */
+  #vignette {
+    position: fixed; inset: 0; z-index: 2; pointer-events: none;
+    background: radial-gradient(circle at 50% 50%, transparent 58%, rgba(0,0,0,0.68) 100%);
+  }
+
+  /* Верхняя стеклянная панель */
+  header {
+    position: fixed; top: 14px; left: 16px; right: 16px; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 18px; background: var(--panel-bg);
+    backdrop-filter: blur(24px) saturate(140%); -webkit-backdrop-filter: blur(24px) saturate(140%);
+    border: 1px solid var(--panel-border); border-radius: 16px;
+    box-shadow: 0 14px 40px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,240,200,0.12);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .tiiame-badge {
+    width: 46px; height: 46px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: #fff;
+    border: 2px solid var(--gold); border-radius: 50%;
+    overflow: hidden;
+    box-shadow: 0 0 20px rgba(226, 188, 112, 0.45);
+  }
+  .tiiame-badge svg { width: 100%; height: 100%; display: block; }
+  .brand-title { display: flex; flex-direction: column; }
+  .brand-title b {
+    font-family: Georgia, serif; font-size: 17px; letter-spacing: 3px;
+    background: linear-gradient(90deg, #fff2d4, #d8ae5e, #fff2d4);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .brand-title small { font-size: 11px; color: var(--text-muted); letter-spacing: 0.6px; }
+  .header-actions { display: flex; align-items: center; gap: 8px; }
+
+  button, select {
+    font: inherit; color: var(--text-main);
+    background: rgba(38, 30, 22, 0.85);
+    border: 1px solid rgba(226, 188, 112, 0.38);
+    border-radius: 10px; padding: 8px 13px; cursor: pointer;
+    transition: all 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  button:hover, select:hover {
+    background: rgba(116, 89, 53, 0.92); border-color: var(--gold-light);
+    box-shadow: 0 0 14px rgba(226, 188, 112, 0.25);
+  }
+  button.active {
+    background: linear-gradient(135deg, #c29b52, #7a5b2b);
+    border-color: var(--gold-light); color: #fff; font-weight: 600;
+    box-shadow: 0 0 18px rgba(226, 188, 112, 0.45);
+  }
+
+  #hud-hint {
+    position: fixed; top: 88px; left: 20px; z-index: 15;
+    background: rgba(14, 11, 9, 0.78); backdrop-filter: blur(14px);
+    border: 1px solid rgba(226, 188, 112, 0.25);
+    padding: 9px 14px; border-radius: 11px; font-size: 11.5px;
+    color: var(--gold-light); pointer-events: none; line-height: 1.5;
+  }
+
+  #zone-indicator {
+    position: fixed; bottom: 84px; left: 20px; z-index: 15;
+    background: rgba(14, 11, 9, 0.86); backdrop-filter: blur(16px);
+    border-left: 3px solid var(--gold);
+    border-top: 1px solid rgba(226, 188, 112, 0.25);
+    border-right: 1px solid rgba(226, 188, 112, 0.25);
+    border-bottom: 1px solid rgba(226, 188, 112, 0.25);
+    padding: 10px 16px; border-radius: 0 11px 11px 0; pointer-events: none;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  }
+  #zone-indicator .z-sub { font-size: 10px; text-transform: uppercase; letter-spacing: 1.6px; color: var(--gold); }
+  #zone-indicator .z-name { font-family: Georgia, serif; font-size: 16px; color: #fff; margin-top: 2px; }
+
+  /* 3D-маркеры на сцене */
+  #pins-layer { position: fixed; inset: 0; z-index: 10; pointer-events: none; overflow: hidden; }
+  .pin-btn {
+    position: absolute; transform: translate(-50%, -50%); pointer-events: auto;
+    background: rgba(16, 13, 10, 0.9); border: 1.5px solid var(--gold);
+    color: var(--gold-light); padding: 5px 12px; border-radius: 20px;
+    font-size: 11.5px; font-weight: 500; white-space: nowrap;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.7);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), background 0.25s, opacity 0.3s;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .pin-btn::before {
+    content: ""; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--gold); box-shadow: 0 0 10px var(--gold);
+  }
+  .pin-btn:hover { transform: translate(-50%, -50%) scale(1.1); background: #5a4427; z-index: 12; }
+  .pin-btn.selected {
+    background: linear-gradient(135deg, #e2bc70, #967134);
+    color: #120e0a; font-weight: 700; border-color: #fff8e6;
+    transform: translate(-50%, -50%) scale(1.16); z-index: 13;
+    box-shadow: 0 0 24px rgba(226, 188, 112, 0.65);
+  }
+  .pin-btn.selected::before { background: #120e0a; box-shadow: none; }
+
+  /* Правая стеклянная панель презентации */
+  #drawer {
+    position: fixed; top: 88px; right: 16px; bottom: 80px; width: min(475px, 44vw); z-index: 18;
+    background: var(--panel-bg); backdrop-filter: blur(24px) saturate(135%); -webkit-backdrop-filter: blur(24px) saturate(135%);
+    border: 1px solid var(--panel-border); border-radius: 16px;
+    box-shadow: 0 22px 60px rgba(0,0,0,0.75), inset 0 1px 0 rgba(255,240,200,0.1);
+    display: flex; flex-direction: column;
+    transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+  }
+  #drawer.collapsed { transform: translateX(calc(100% + 28px)); opacity: 0; pointer-events: none; }
+  #panel { flex: 1; overflow-y: auto; padding: 24px 28px; scrollbar-width: thin; scrollbar-color: var(--gold-dim) transparent; }
+  #panel::-webkit-scrollbar { width: 5px; }
+  #panel::-webkit-scrollbar-thumb { background: var(--gold-dim); border-radius: 4px; }
+
+  .slide-fade { animation: fadeSlideIn 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+  @keyframes fadeSlideIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .tag { font-size: 10.5px; letter-spacing: 2px; text-transform: uppercase; color: var(--gold); font-weight: 600; }
+  h1 { font-family: Georgia, serif; font-weight: normal; font-size: 24px; line-height: 1.3; color: var(--gold-light); margin: 8px 0 16px; }
+  h2 { font-size: 15px; color: var(--gold); margin: 18px 0 8px; letter-spacing: 0.4px; }
+  p, li { line-height: 1.65; color: var(--text-main); margin: 8px 0; }
+  ul, ol { padding-left: 20px; margin: 8px 0; }
+  li { margin: 5px 0; }
+  .meta { margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(226, 188, 112, 0.22); font-size: 12.5px; color: var(--text-muted); font-style: italic; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin: 12px 0; }
+  .tile { background: rgba(255, 245, 225, 0.045); border: 1px solid rgba(226, 188, 112, 0.26); padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.45; }
+  .tile b { color: var(--gold-light); display: block; margin-bottom: 3px; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.6px; }
+
+  .uni-header-card {
+    display: flex; align-items: center; gap: 14px;
+    background: linear-gradient(135deg, rgba(226, 188, 112, 0.16), rgba(28, 22, 16, 0.72));
+    border: 1px solid rgba(226, 188, 112, 0.45); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px;
+  }
+  .uni-logo-wrap {
+    width: 64px; height: 64px; flex-shrink: 0; background: #ffffff;
+    border-radius: 50%; padding: 4px; border: 2px solid var(--gold);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.45);
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+  }
+  .uni-logo-wrap svg { width: 100%; height: 100%; display: block; }
+  .uni-header-card p { margin: 0; font-size: 13px; line-height: 1.42; color: var(--gold-light); }
+
+  .student-card { background: rgba(255, 248, 235, 0.045); border-left: 3px solid var(--gold); padding: 12px 14px; border-radius: 0 10px 10px 0; margin: 12px 0; }
+  details { margin-top: 12px; background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(226, 188, 112, 0.25); border-radius: 9px; padding: 8px 12px; }
+  summary { cursor: pointer; color: var(--gold); font-size: 13px; font-weight: 500; }
+  input, textarea {
+    width: 100%; margin-top: 8px; background: rgba(20, 17, 14, 0.92); color: #fff;
+    border: 1px solid rgba(226, 188, 112, 0.4); border-radius: 7px; padding: 8px 10px; font: inherit; font-size: 13px;
+  }
+
+  .hotel-photo-box { margin: 14px 0; border-radius: 12px; overflow: hidden; border: 1px solid rgba(226, 188, 112, 0.35); background: #14110e; }
+  .hotel-photo-box img { width: 100%; height: 185px; object-fit: cover; display: block; transition: transform 0.45s ease; }
+  .hotel-photo-box:hover img { transform: scale(1.03); }
+  .hotel-photo-caption { padding: 8px 12px; font-size: 11.5px; color: var(--gold-light); background: rgba(15, 12, 9, 0.92); display: flex; justify-content: space-between; align-items: center; }
+  .hotel-photo-caption a { color: var(--gold); text-decoration: none; border-bottom: 1px dashed var(--gold); }
+
+  #notes {
+    margin-top: 18px; padding: 14px 16px;
+    background: linear-gradient(135deg, rgba(84, 65, 42, 0.48), rgba(38, 30, 22, 0.68));
+    border: 1px solid rgba(226, 188, 112, 0.42); border-left: 4px solid var(--gold); border-radius: 10px;
+  }
+  #notes h2 { margin-top: 0; font-size: 13px; text-transform: uppercase; letter-spacing: 1.2px; }
+
+  #phone-mockup {
+    background: linear-gradient(165deg, #1d1915, #110e0c);
+    border: 4px solid #8a6d3b; border-radius: 30px; padding: 14px; max-width: 340px; margin: 16px auto;
+    box-shadow: 0 18px 40px rgba(0,0,0,0.72), inset 0 0 0 2px #2b241d;
+  }
+  .phone-notch { width: 90px; height: 14px; background: #0a0807; border-radius: 0 0 10px 10px; margin: -14px auto 10px; }
+  .phone-screen { background: #faf6ef; color: #261e16; border-radius: 20px; padding: 14px; min-height: 295px; display: flex; flex-direction: column; }
+  .phone-top { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2d5c1; padding-bottom: 8px; margin-bottom: 10px; }
+  .phone-top b { font-family: Georgia, serif; color: #6b4c24; font-size: 13px; letter-spacing: 0.8px; }
+  .lang-pills { display: flex; gap: 4px; }
+  .lang-pills button { padding: 3px 7px; font-size: 10.5px; border-radius: 6px; background: #efe6d8; color: #4a3723; border: 1px solid #cbb799; }
+  .lang-pills button.active { background: #7c582b; color: #fff; border-color: #7c582b; }
+  .guide-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; margin-bottom: 10px; }
+  .guide-grid button { padding: 6px 8px; font-size: 11px; border-radius: 8px; background: #fff; color: #3a2b1c; border: 1px solid #dccbb3; justify-content: flex-start; text-align: left; }
+  .guide-grid button.active { background: #8c6534; color: #fff; border-color: #8c6534; }
+  .guide-card-view { background: #fff; border: 1px solid #e2d4bf; border-radius: 12px; padding: 11px; font-size: 12.5px; line-height: 1.5; color: #2b2118; flex: 1; }
+  .guide-card-view h4 { margin: 0 0 6px; color: #7c582b; font-size: 13.5px; }
+  .guide-card-view textarea { background: #faf6ef; color: #261e16; border: 1px solid #cbb799; font-size: 12px; margin-top: 6px; }
+  .guide-card-view .send-btn { margin-top: 6px; width: 100%; background: #7c582b; color: #fff; border: none; padding: 7px; font-size: 12px; }
+
+  footer {
+    position: fixed; bottom: 14px; left: 16px; right: 16px; z-index: 20; height: 54px;
+    display: flex; align-items: center; gap: 8px; padding: 6px 12px;
+    background: var(--panel-bg); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+    border: 1px solid var(--panel-border); border-radius: 16px; box-shadow: 0 12px 32px rgba(0,0,0,0.55);
+  }
+  #nav { flex: 1; min-width: 0; height: 38px; background: rgba(32, 26, 20, 0.92); }
+  .progress-track { position: fixed; bottom: 0; left: 0; right: 0; height: 3px; background: rgba(255,255,255,0.08); z-index: 25; }
+  #progress-bar { height: 100%; width: 5.5%; background: linear-gradient(90deg, var(--gold-dim), var(--gold-light)); transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+
+  @media (max-width: 860px) {
+    header { top: 8px; left: 8px; right: 8px; padding: 8px 12px; }
+    .brand-title small { display: none; }
+    .brand-title b { font-size: 14px; letter-spacing: 1.5px; }
+    header button span.btn-label { display: none; }
+    #hud-hint { top: 68px; left: 10px; font-size: 10px; padding: 6px 9px; }
+    #zone-indicator { bottom: auto; top: 68px; right: 10px; left: auto; padding: 6px 10px; border-left: none; border-right: 3px solid var(--gold); border-radius: 10px 0 0 10px; text-align: right; }
+    #zone-indicator .z-name { font-size: 13px; }
+    #drawer { top: auto; left: 8px; right: 8px; bottom: 68px; width: auto; height: 52vh; }
+    #drawer.collapsed { transform: translateY(calc(100% + 80px)); }
+    #panel { padding: 16px 18px; }
+    h1 { font-size: 20px; }
+    footer { bottom: 8px; left: 8px; right: 8px; height: 50px; padding: 5px 8px; gap: 5px; }
+    .pin-btn { font-size: 10px; padding: 4px 8px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+<div id="vignette"></div>
+<div id="pins-layer"></div>
+
+<header>
+  <div class="brand">
+    <div class="tiiame-badge" title="НИУ «ТИИИМСХ»">
+      <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="tiiBlueH" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0d4b7a"/><stop offset="100%" stop-color="#062947"/></linearGradient>
+          <linearGradient id="tiiGoldH" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f3d285"/><stop offset="100%" stop-color="#b88935"/></linearGradient>
+        </defs>
+        <circle cx="60" cy="60" r="57" fill="#ffffff" stroke="url(#tiiBlueH)" stroke-width="4"/>
+        <circle cx="60" cy="60" r="51" fill="none" stroke="url(#tiiGoldH)" stroke-width="2" stroke-dasharray="4 2"/>
+        <circle cx="60" cy="60" r="41" fill="url(#tiiBlueH)"/>
+        <circle cx="60" cy="60" r="33" fill="none" stroke="url(#tiiGoldH)" stroke-width="3" stroke-dasharray="6 4"/>
+        <path d="M27 72 Q43 65 60 72 T93 72 L93 82 Q76 75 60 82 T27 82 Z" fill="#38a3d1"/>
+        <path d="M31 80 Q45 74 60 80 T89 80 L89 88 Q74 82 60 88 T31 88 Z" fill="#7fd0f2"/>
+        <path d="M34 55 C44 51 54 53 60 58 C66 53 76 51 86 55 L86 68 C76 64 66 66 60 71 C54 66 44 64 34 68 Z" fill="#ffffff"/>
+        <line x1="60" y1="58" x2="60" y2="71" stroke="#0d4b7a" stroke-width="1.5"/>
+        <path d="M60 24 C60 24 49 36 49 43 C49 49 54 53 60 53 C66 53 71 49 71 43 C71 36 60 24 60 24 Z" fill="#4ec3f7" stroke="#ffffff" stroke-width="1.5"/>
+        <path d="M40 31 C34 40 34 51 41 58 M80 31 C86 40 86 51 79 58" stroke="url(#tiiGoldH)" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+        <text x="60" y="16" fill="#0d4b7a" font-family="Arial,sans-serif" font-weight="bold" font-size="8.5" text-anchor="middle" letter-spacing="1.2">ТИИИМСХ</text>
+        <text x="60" y="110" fill="#0d4b7a" font-family="Arial,sans-serif" font-weight="bold" font-size="7.5" text-anchor="middle" letter-spacing="1">НИУ • 1934</text>
+      </svg>
+    </div>
+    <div class="brand-title">
+      <b>LUMAR HOTEL</b>
+      <small>ВИРТУАЛЬНАЯ 3D-ЭКСКУРСИЯ • НИУ «ТИИИМСХ»</small>
+    </div>
+  </div>
+  <div class="header-actions">
+    <button id="btn-night" title="Переключить атмосферу: Ночь / Закат"><span>✨</span><span class="btn-label">Атмосфера</span></button>
+    <button id="btn-auto" title="Автоматический кинематографичный облёт"><span>⟳</span><span class="btn-label">Облёт</span></button>
+    <button id="btn-garden" title="Показать 3D-проект сада и бассейна"><span>🌴</span><span class="btn-label">Сад и бассейн</span></button>
+    <button id="btn-overview" title="Общий план гостиницы"><span>🏛</span><span class="btn-label">Обзор</span></button>
+    <button id="btn-toggle-panel" title="Скрыть или показать панель текста"><span>◫</span><span class="btn-label">Панель</span></button>
+    <button id="btn-full" title="Полноэкранный режим"><span>⛶</span></button>
+  </div>
+</header>
+
+<div id="hud-hint">
+  <b>УПРАВЛЕНИЕ 3D-СЦЕНОЙ:</b><br>
+  • Левая кнопка мыши / палец — вращение<br>
+  • Колёсико / щипок — приближение<br>
+  • Стрелки ← → или маркеры — перелёт по зонам
+</div>
+
+<div id="zone-indicator">
+  <div class="z-sub" id="zone-stage">Раздел 01 / 18</div>
+  <div class="z-name" id="zone-title">Главный вход</div>
+</div>
+
+<aside id="drawer">
+  <article id="panel"></article>
+</aside>
+
+<footer>
+  <button id="prev" title="Предыдущий раздел">←</button>
+  <select id="nav" aria-label="Выбор раздела экскурсии"></select>
+  <button id="next" title="Следующий раздел">→</button>
+  <button id="speech" title="Показать текст выступления для защиты"><span>🎙</span><span class="btn-label">Речь</span></button>
+</footer>
+
+<div class="progress-track"><div id="progress-bar"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+<script>
+const TIIAME_CARD_LOGO = `
+<div class="uni-logo-wrap" title="Официальная эмблема НИУ «ТИИИМСХ»">
+  <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="tiiBlueH" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0d4b7a"/><stop offset="100%" stop-color="#062947"/></linearGradient>
+    <linearGradient id="tiiGoldH" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f3d285"/><stop offset="100%" stop-color="#b88935"/></linearGradient>
+  </defs>
+  <circle cx="60" cy="60" r="57" fill="#ffffff" stroke="url(#tiiBlueH)" stroke-width="4"/>
+  <circle cx="60" cy="60" r="51" fill="none" stroke="url(#tiiGoldH)" stroke-width="2" stroke-dasharray="4 2"/>
+  <circle cx="60" cy="60" r="41" fill="url(#tiiBlueH)"/>
+  <circle cx="60" cy="60" r="33" fill="none" stroke="url(#tiiGoldH)" stroke-width="3" stroke-dasharray="6 4"/>
+  <path d="M27 72 Q43 65 60 72 T93 72 L93 82 Q76 75 60 82 T27 82 Z" fill="#38a3d1"/>
+  <path d="M31 80 Q45 74 60 80 T89 80 L89 88 Q74 82 60 88 T31 88 Z" fill="#7fd0f2"/>
+  <path d="M34 55 C44 51 54 53 60 58 C66 53 76 51 86 55 L86 68 C76 64 66 66 60 71 C54 66 44 64 34 68 Z" fill="#ffffff"/>
+  <line x1="60" y1="58" x2="60" y2="71" stroke="#0d4b7a" stroke-width="1.5"/>
+  <path d="M60 24 C60 24 49 36 49 43 C49 49 54 53 60 53 C66 53 71 49 71 43 C71 36 60 24 60 24 Z" fill="#4ec3f7" stroke="#ffffff" stroke-width="1.5"/>
+  <path d="M40 31 C34 40 34 51 41 58 M80 31 C86 40 86 51 79 58" stroke="url(#tiiGoldH)" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+  <text x="60" y="16" fill="#0d4b7a" font-family="Arial,sans-serif" font-weight="bold" font-size="8.5" text-anchor="middle" letter-spacing="1.2">ТИИИМСХ</text>
+  <text x="60" y="110" fill="#0d4b7a" font-family="Arial,sans-serif" font-weight="bold" font-size="7.5" text-anchor="middle" letter-spacing="1">НИУ • 1934</text>
+</svg>
+</div>`;
+
+function makeFallbackSvg(title) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="360" viewBox="0 0 800 360">
+    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2a2118"/><stop offset="100%" stop-color="#14100c"/></linearGradient></defs>
+    <rect width="800" height="360" fill="url(#g)"/>
+    <rect x="20" y="20" width="760" height="320" rx="14" fill="none" stroke="#d4af6a" stroke-opacity="0.45" stroke-width="2"/>
+    <text x="400" y="162" fill="#f3dfb6" font-family="Georgia,serif" font-size="28" text-anchor="middle" letter-spacing="4">LUMAR HOTEL • ТАШКЕНТ</text>
+    <text x="400" y="205" fill="#d4af6a" font-family="sans-serif" font-size="16" text-anchor="middle">${title}</text>
+  </svg>`;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+
+const HOTEL_PHOTOS = {
+  exterior: {
+    url: 'https://lumar-hotel.uz/wp-content/uploads/2023/10/photo_2023-10-16_16-24-44.jpg',
+    caption: 'Гостиница Lumar Hotel (ул. Кушбеги, 18, Ташкент) • Официальный ресурс'
+  },
+  lobby: {
+    url: 'https://lumar-hotel.uz/wp-content/uploads/2023/10/photo_2023-10-16_16-24-48.jpg',
+    caption: 'Зона приёма и размещения гостей • Lumar Hotel'
+  },
+  room: {
+    url: 'https://lumar-hotel.uz/wp-content/uploads/2023/10/photo_2023-10-16_16-24-52.jpg',
+    caption: 'Интерьер номерного фонда • Lumar Hotel'
+  },
+  restaurant: {
+    url: 'https://lumar-hotel.uz/wp-content/uploads/2023/10/photo_2023-10-16_16-24-56.jpg',
+    caption: 'Ресторанная зона и организация питания • Lumar Hotel'
+  }
+};
+
+function photoBlock(key) {
+  const p = HOTEL_PHOTOS[key];
+  const fb = makeFallbackSvg(p.caption);
+  return `
+  <div class="hotel-photo-box">
+    <img src="${p.url}" onerror="this.onerror=null;this.src='${fb}';" alt="${p.caption}">
+    <div class="hotel-photo-caption">
+      <span>${p.caption}</span>
+      <a href="https://lumar-hotel.uz/ru-ru/" target="_blank" rel="noopener">Перейти на сайт отеля ↗</a>
+    </div>
+  </div>`;
+}
+
+// ==================== ВСЕ 18 РАЗДЕЛОВ НА РУССКОМ ЯЗЫКЕ ====================
+const slides = [
+  [
+    'Главный вход',
+    'Анализ деятельности гостиничного предприятия и результаты прохождения производственной практики',
+    `<div class="uni-header-card">
+      ${TIIAME_CARD_LOGO}
+      <p><b>Национальный исследовательский университет</b><br>«Ташкентский институт инженеров ирригации и механизации сельского хозяйства» (НИУ «ТИИИМСХ»)</p>
+    </div>
+    <h2>Гостиница Lumar Hotel • Ташкент</h2>
+    <div class="student-card">
+      <p style="margin:0">Выполнила: <b>Кабилова Аминабону</b><br>
+      Группа: <b>207</b><br>
+      Руководитель практики: <b>А. Уралханович</b><br>
+      Год защиты: <b>2026</b></p>
+    </div>
+    ${photoBlock('exterior')}
+    <details>
+      <summary>Уточняемые реквизиты титульного листа</summary>
+      <input placeholder="Введите факультет, кафедру, направление и период практики">
+    </details>`,
+    `В рамках производственной практики я познакомилась с организацией гостиничной деятельности, структурой предприятия и принципами обслуживания гостей. Практика позволила закрепить теоретические знания и понять требования современной индустрии гостеприимства.`
+  ],
+  [
+    'Ресепшен',
+    'Общая характеристика гостиничного предприятия',
+    `<p><b>Lumar Hotel</b> — предприятие индустрии гостеприимства в Ташкенте, предоставляющее услуги временного размещения и дополнительного обслуживания. Местоположение влияет на транспортную доступность и привлекательность для деловых и туристических гостей.</p>
+    <div class="tiles">
+      <div class="tile"><b>Адрес</b>ул. Кушбеги, 18</div>
+      <div class="tile"><b>Деятельность</b>Гостиничное обслуживание</div>
+      <div class="tile"><b>Категория</b>Уточняется</div>
+      <div class="tile"><b>Год основания</b>Уточняется</div>
+    </div>
+    ${photoBlock('lobby')}
+    <p>Основные процессы: бронирование, регистрация, размещение, обеспечение комфорта, питание и дополнительные услуги.</p>
+    <p class="meta">Форма собственности и состав целевой аудитории требуют уточнения по уставным документам предприятия.</p>`,
+    `При знакомстве с предприятием особое внимание уделялось его общим характеристикам, местоположению и направлениям деятельности. Ключевую роль играют качество обслуживания, комфорт проживания и удовлетворённость посетителей.`
+  ],
+  [
+    'Архитектура',
+    'Территория и инфраструктура гостиницы',
+    `<p>Инфраструктура объединяет помещения и технические объекты, обеспечивающие полноценное обслуживание гостей. Рациональное распределение пространства помогает организовать движение посетителей и работу персонала.</p>
+    <ul>
+      <li><b>Входная группа и лобби</b> — встреча и комфортное ожидание гостей.</li>
+      <li><b>Ресепшен</b> — регистрация, расчёты и информационное сопровождение.</li>
+      <li><b>Гостевые этажи</b> — размещение номерного фонда.</li>
+      <li><b>Ресторан</b> — организация завтраков и основного питания.</li>
+      <li><b>Административные и технические помещения</b> — управление и инженерное обслуживание.</li>
+      <li><b>Дополнительные зоны</b> — конференц-залы, парковка и другие объекты при наличии.</li>
+    </ul>
+    <p class="meta">Площадь, этажность и фактический поэтажный план здания не подтверждены. Трёхмерная сцена — концептуальная архитектурная визуализация.</p>`,
+    `Инфраструктура играет важную роль в обеспечении качества услуг. Необходимо учитывать удобство перемещения гостей, доступность услуг, санитарные требования и функциональное назначение помещений.`
+  ],
+  [
+    'Номерной этаж',
+    'Номерной фонд и условия размещения гостей',
+    `<p>Номерной фонд определяет возможности размещения посетителей и формирования доходов от основной деятельности. Категории различаются по площади, планировке, оснащению и уровню комфорта.</p>
+    <ul>
+      <li><b>Стандартный номер (Standard)</b> — комфортное размещение одного или двух гостей.</li>
+      <li><b>Улучшенный номер (Superior)</b> — улучшенное оснащение или увеличенная площадь.</li>
+      <li><b>Делюкс (Deluxe)</b> — расширенный набор удобств.</li>
+      <li><b>Полулюкс (Junior Suite)</b> — выделенная дополнительная зона отдыха.</li>
+      <li><b>Люкс (Suite)</b> — раздельные функциональные зоны.</li>
+    </ul>
+    ${photoBlock('room')}
+    <p class="meta">Приведена общая гостиничная классификация, а не подтверждённый перечень категорий Lumar Hotel. Точное количество номеров и мест уточняется.</p>
+    <p>Базовое оснащение включает мебель, спальные принадлежности, многоуровневое освещение, систему кондиционирования, санитарный узел и средства гигиены.</p>`,
+    `Я ознакомилась с принципами организации номерного фонда и поняла, что качество номера определяется не только внешним видом, но и функциональностью, техническим состоянием, чистотой и комфортом.`
+  ],
+  [
+    'Администрация',
+    'Организационная структура и управление',
+    `<p>Организационная структура распределяет обязанности, полномочия и ответственность. Эффективное управление требует координации служб, контроля качества и рационального использования ресурсов.</p>
+    <div class="tile" style="margin-bottom:9px"><b>Администрация отеля</b>Стратегическое планирование, общее руководство и контроль стандартов</div>
+    <div class="tiles">
+      <div class="tile"><b>Служба приёма и размещения</b>Бронирование, заселение, выезд</div>
+      <div class="tile"><b>Служба номерного фонда</b>Чистота и готовность номеров</div>
+      <div class="tile"><b>Служба питания</b>Организация работы ресторана</div>
+      <div class="tile"><b>Техническая служба</b>Инженерные системы здания</div>
+      <div class="tile" style="grid-column: span 2"><b>Служба безопасности</b>Защита гостей, персонала и имущества</div>
+    </div>
+    <p class="meta">Представлена типовая функциональная схема; фактическое штатное расписание отеля уточняется.</p>`,
+    `Ни одна служба не работает изолированно: качественное обслуживание зависит от своевременного обмена информацией и согласованности действий сотрудников.`
+  ],
+  [
+    'Рабочая зона',
+    'Цели и задачи производственной практики',
+    `<p><b>Цель практики</b> — получение первоначального профессионального опыта, изучение принципов гостиничной деятельности и особенностей предоставления услуг размещения.</p>
+    <ul>
+      <li>Изучение истории, общей характеристики и структуры предприятия.</li>
+      <li>Ознакомление со стандартами обслуживания, процессами бронирования, регистрации и размещения.</li>
+      <li>Изучение технологии подготовки и обслуживания номерного фонда.</li>
+      <li>Ознакомление с операционной документацией и внутренними правилами.</li>
+      <li>Формирование профессиональных коммуникативных и организационных навыков.</li>
+      <li>Анализ полученного опыта и разработка предложений по совершенствованию деятельности.</li>
+    </ul>`,
+    `Поставленные задачи позволили последовательно изучить деятельность предприятия, от общей организации до отдельных процессов обслуживания. Практика показала, как теоретические положения реализуются в повседневной деятельности.`
+  ],
+  [
+    'Гостиничный номер',
+    'Основные виды деятельности в период практики',
+    `<p>В период практики я знакомилась с рабочими процессами, наблюдала за деятельностью сотрудников и изучала порядок выполнения операций.</p>
+    <h2>Служба приёма и размещения</h2>
+    <p>Регистрация прибывающих гостей, заселение, работа с заявками на бронирование, предоставление справочной информации и организация расчётов при выезде.</p>
+    <h2>Служба обслуживания номеров</h2>
+    <p>Стандарты подготовки номеров, санитарно-гигиенические требования к чистоте, наблюдение за текущей и генеральной уборкой, проверка готовности номера к заезду.</p>
+    <h2>Общая организация работы</h2>
+    <p>Соблюдение внутренних регламентов, ведение текущей документации, взаимодействие между подразделениями и поддержание единых стандартов сервиса.</p>`,
+    `Особенно важным стало понимание того, что даже стандартные операции требуют соблюдения последовательности, внимательности и ответственности.`
+  ],
+  [
+    'Ресторан',
+    'Ресторанное обслуживание как часть гостиничного сервиса',
+    `<p>Организация питания включает приготовление блюд, обслуживание посетителей, проведение завтраков и строгое соблюдение санитарных требований.</p>
+    ${photoBlock('restaurant')}
+    <ul>
+      <li>Предварительная подготовка зала, сервировка и проверка рабочих мест.</li>
+      <li>Соблюдение санитарно-гигиенических норм и высокой культуры общения.</li>
+      <li>Стандарты подачи блюд и своевременное выполнение заказов гостей.</li>
+      <li>Учёт индивидуальных пожеланий и диетических предпочтений клиентов.</li>
+      <li>Чёткая согласованность работы кухни и обслуживающего персонала зала.</li>
+    </ul>
+    <p>Качество питания напрямую влияет на общую оценку гостиницы, поскольку воспринимается гостями как неотъемлемая часть комплексного сервиса.</p>`,
+    `Изучение ресторанной службы позволило понять важность единых стандартов во всех направлениях деятельности. Комфорт гостя формируется не только в номере, но и при получении дополнительных услуг.`
+  ],
+  [
+    'Конференц-зал',
+    'Профессиональные знания и компетенции',
+    `<p>Производственная практика способствовала развитию ключевых компетенций, необходимых для успешной работы в гостиничном бизнесе:</p>
+    <ul>
+      <li><b>Коммуникация:</b> ведение делового общения, этикет и грамотное предоставление информации гостям.</li>
+      <li><b>Организация:</b> выстраивание последовательности рабочих процессов и рациональное распределение обязанностей.</li>
+      <li><b>Командная работа:</b> эффективное межфункциональное взаимодействие для достижения общего результата.</li>
+      <li><b>Ответственность:</b> неукоснительное соблюдение правил, инструкций и стандартов безопасности.</li>
+      <li><b>Клиентоориентированность:</b> понимание потребностей гостей, эмпатия и индивидуальный подход.</li>
+    </ul>`,
+    `Практика позволила расширить знания и понять, какие качества необходимы специалисту. Профессионализм определяется не только знаниями, но и умением применять их в общении с людьми.`
+  ],
+  [
+    'Путь гостя',
+    'Полный цикл гостиничного обслуживания',
+    `<p>Гостиничное обслуживание представляет собой непрерывный цикл, который начинается задолго до прибытия гостя и продолжается после завершения проживания:</p>
+    <ol>
+      <li><b>Бронирование:</b> выбор категории номера, дат проживания и оформление заявки.</li>
+      <li><b>Прибытие:</b> гостеприимная встреча, проверка параметров брони и регистрация.</li>
+      <li><b>Размещение:</b> передача ключей, сопровождение и информирование об услугах.</li>
+      <li><b>Проживание:</b> поддержание чистоты, комфорта, безопасности и предоставление допуслуг.</li>
+      <li><b>Выезд:</b> проведение финальных расчётов и завершение проживания.</li>
+      <li><b>Обратная связь:</b> сбор и анализ отзывов для дальнейшего совершенствования сервиса.</li>
+    </ol>`,
+    `Качество складывается из взаимосвязанных этапов. Важны первое впечатление, регистрация, доступность информации и последующая коммуникация с гостем.`
+  ],
+  [
+    'Зона отдыха',
+    'Трудности и пути их преодоления',
+    `<p>Адаптация к реальной профессиональной деятельности потребовала быстрого освоения структуры предприятия, внутренних правил, стандартов сервиса, профессиональной терминологии и навыков делового общения.</p>
+    <h2>Способы решения</h2>
+    <p>Системное изучение внутренней нормативной информации, внимательное наблюдение за работой опытных сотрудников, активное взаимодействие с персоналом и анализ рабочих процессов.</p>
+    <h2>Достигнутый результат</h2>
+    <p>Постепенное глубокое понимание логики гостиничной деятельности, повышение профессиональной уверенности и развитие самостоятельности при решении типовых задач.</p>`,
+    `Адаптация является естественной частью профессионального обучения. Важно не только получить информацию, но и научиться применять её в конкретных рабочих ситуациях.`
+  ],
+  [
+    'Гостевой дневник',
+    'Личные впечатления и оценка практики',
+    `<p>Производственная практика стала важным и познавательным этапом обучения. Непосредственное наблюдение за работой предприятия позволило глубже понять практическое значение теоретических знаний, полученных в университете.</p>
+    <p>Особенно важным стало осознание личной ответственности каждого сотрудника за общий уровень обслуживания и итоговые впечатления посетителей.</p>
+    <p>Гостиничный бизнес требует постоянного развития, гибкой адаптации к различным ситуациям и искреннего внимания к потребностям гостей.</p>
+    <h2>Моя оценка</h2>
+    <p>Практика полностью оправдала образовательную цель, расширила профессиональный кругозор и помогла определить направления дальнейшего профессионального развития.</p>`,
+    `За внешней атмосферой комфорта и гостеприимства стоит большая организационная работа, требующая дисциплины, координации и профессионализма.`
+  ],
+  [
+    'Панорамная терраса',
+    'Общие выводы и предложения',
+    `<p>Эффективность гостиничного предприятия зависит от рациональной организации внутренних процессов, профессионализма персонала, соблюдения стандартов, согласованности подразделений и стабильного качества услуг.</p>
+    <h2>Предложения по совершенствованию</h2>
+    <ul>
+      <li>Внедрять и совершенствовать современные цифровые инструменты обслуживания гостей.</li>
+      <li>Развивать систему регулярного сбора и аналитики гостевых отзывов.</li>
+      <li>Систематически повышать квалификацию и коммуникативные навыки сотрудников.</li>
+      <li>Улучшать многоязычное информационное сопровождение проживающих.</li>
+      <li>Развивать персонализированный, индивидуальный подход к гостям.</li>
+    </ul>`,
+    `Современная гостиница должна адаптироваться к изменениям потребностей клиентов. Даже небольшие улучшения информационного обслуживания и коммуникации могут положительно влиять на впечатления посетителей.`
+  ],
+  [
+    'Инновационная зона',
+    'Цифровой гид гостя — авторский проект',
+    `<p><b>Цифровой гид гостя</b> — единая электронная информационная платформа для проживающих в отеле, мгновенно доступная при сканировании QR-кода в номерах и общественных зонах.</p>
+    <h2>Выявленная проблема</h2>
+    <p>Гости вынуждены обращаться на стойку ресепшен или звонить по внутреннему телефону даже по базовым информационным вопросам (доступ к Wi-Fi, часы завтрака, правила проживания).</p>
+    <h2>Предлагаемое решение</h2>
+    <p>Самостоятельный круглосуточный доступ к структурированной информации об услугах, правилах и городских маршрутах через привычный интерфейс смартфона.</p>
+    <h2>Цель проекта</h2>
+    <p>Повысить удобство проживания, разгрузить службу приёма и развивать цифровизацию клиентского сервиса.</p>
+    <button class="active" style="margin-top:8px;width:100%" onclick="go(14)">Открыть интерактивный прототип гида →</button>`,
+    `Я выбрала эту идею, поскольку цифровизация является перспективным направлением гостиничного бизнеса. Современные гости привыкли быстро получать информацию через смартфоны.`
+  ],
+  [
+    'Цифровой гид',
+    'Основные функциональные разделы проекта',
+    `<p>Прототип объединяет <b>7 функциональных разделов</b> в двух режимах просмотра (<b>Отель</b> и <b>Памятка</b>) полностью на русском языке — переключайте вкладки прямо на экране макета:</p>
+    <div id="phone-mockup">
+      <div class="phone-notch"></div>
+      <div class="phone-screen">
+        <div class="phone-top">
+          <b>LUMAR HOTEL • ГИД ГОСТЯ</b>
+          <div class="lang-pills" id="langs"></div>
+        </div>
+        <div class="guide-grid" id="tabs"></div>
+        <div class="guide-card-view" id="guideText"></div>
+      </div>
+    </div>
+    <p class="meta">Интерактивный демонстрационный прототип концепции. Не является действующей информационной системой отеля.</p>`,
+    `Гид объединяет наиболее востребованные сведения в одном мобильном интерфейсе. Многоязычность помогает сделать информацию доступной для различных категорий гостей.`
+  ],
+  [
+    'Проектная зона',
+    'Практический механизм внедрения',
+    `<p>Поэтапная дорожная карта запуска решения в работу гостиницы:</p>
+    <ol>
+      <li><b>Анализ:</b> изучение типовых вопросов гостей, отзывов и перечня услуг.</li>
+      <li><b>Сбор информации:</b> систематизация расписаний, правил, контактов и рекомендаций.</li>
+      <li><b>Платформа:</b> создание адаптивной мобильной страницы на базе доступных веб-инструментов.</li>
+      <li><b>Локализация:</b> подготовка и проверка корректных версий на трёх языках (включая полную русскую версию).</li>
+      <li><b>QR-код:</b> генерация статического QR-кода и тестирование на различных смартфонах.</li>
+      <li><b>Размещение:</b> печать и установка фирменных информационных карточек в номерах и лобби.</li>
+      <li><b>Пилотный запуск:</b> тестирование в нескольких номерах, сбор обратной связи и доработка.</li>
+      <li><b>Контроль актуальности:</b> назначение ответственного сотрудника за обновление данных.</li>
+    </ol>`,
+    `Поэтапное внедрение позволяет проверить востребованность решения и устранить недостатки до масштабирования. Важна актуальность информации.`
+  ],
+  [
+    'Бизнес-центр',
+    'Ожидаемая эффективность внедрения',
+    `<h2>Организационная эффективность</h2>
+    <p>Систематизация справочной информации, упрощение доступа гостей к услугам отеля, потенциальное снижение нагрузки от повторяющихся вопросов на ресепшен, многоязычность и повышение качества коммуникации.</p>
+    <h2>Экономическая эффективность</h2>
+    <p>Использование доступных цифровых инструментов без дорогостоящей разработки, сокращение затрат на регулярную перепечатку бумажных буклетов, минимальные стартовые вложения в дизайн и печать информационных карточек, высокая масштабируемость.</p>
+    <h2>Показатели оценки после пилота</h2>
+    <div class="tiles">
+      <div class="tile"><b>Показатель 1</b>Количество сканирований QR-кода</div>
+      <div class="tile"><b>Показатель 2</b>Уникальные посещения страниц</div>
+      <div class="tile"><b>Показатель 3</b>Популярность разделов гида</div>
+      <div class="tile"><b>Показатель 4</b>Оценки в отзывах гостей</div>
+      <div class="tile" style="grid-column: span 2"><b>Показатель 5</b>Динамика повторяющихся обращений на ресепшен</div>
+    </div>
+    <p class="meta">Фактические экономические показатели и статистика использования на данном этапе не измерены и подлежат оценке по итогам пилотного периода.</p>`,
+    `Для первоначальной реализации не требуется дорогостоящее программное обеспечение. Основные расходы могут быть связаны с дизайном и печатью карточек. Реальная эффективность оценивается после пилотного запуска.`
+  ],
+  [
+    'Сад и бассейн (Проект)',
+    'Заключение и авторское предложение по развитию комплекса',
+    `<p>Производственная практика в <b>Отеле «Лумар» (Lumar Hotel)</b> стала важным этапом профессионального становления. Наряду с внедрением <b>Цифрового гида гостя</b>, я выдвигаю итоговое архитектурно-концептуальное предложение по масштабированию гостиничного комплекса.</p>
+    <h2>Авторская инициатива: Расширение и курортная парковая зона</h2>
+    <p>Для увеличения вместимости и повышения привлекательности отеля предлагается расширить гостиничный комплекс за счёт благоустройства <b>задней парковой территории</b> с созданием атмосферного рекреационного пространства:</p>
+    <ul>
+      <li><b>Расширение номерного фонда:</b> пристройка дополнительного жилого крыла для приёма большего потока деловых и туристических гостей.</li>
+      <li><b>Открытый бассейн с подогревом:</b> панорамная водная зона отдыха с лазурной подсветкой, шезлонгами и теневыми навесами.</li>
+      <li><b>Атмосферный ландшафтный сад:</b> озеленение, прогулочные аллеи, вечерняя декоративная подсветка и уютные беседки для отдыха на свежем воздухе.</li>
+    </ul>
+    <button class="active" style="margin: 10px 0 6px; width: 100%;" onclick="focusRearGarden()">Показать 3D-проект сада и бассейна на заднем дворе →</button>
+    <p class="meta">Концептуальное проектное предложение студента по итогам практики. Нажмите кнопку выше или поверните 3D-модель, чтобы рассмотреть заднюю территорию.</p>
+    <div style="display:flex; align-items:center; gap:14px; margin: 18px 0 8px; padding: 14px 16px; border: 1px solid rgba(218,179,104,0.42); border-radius: 14px; background: linear-gradient(135deg, rgba(218,179,104,0.12), rgba(24,19,14,0.75));">
+      ${TIIAME_CARD_LOGO}
+      <div style="text-align:left;">
+        <div style="font-family: Georgia, serif; font-size: 22px; color: #f8e5be; margin-bottom: 4px;">Спасибо за внимание!</div>
+        <div style="color: #dab368; font-size: 12.5px; line-height:1.4;">Кабилова Аминабону • Группа 207<br>НИУ «ТИИИМСХ» • 2026</div>
+      </div>
+    </div>`,
+    `Подводя итоги практики, хочу представить своё финальное предложение по развитию отеля «Лумар». Чтобы вместить больше гостей и создать по-настоящему запоминающуюся атмосферу отдыха, я предлагаю расширить комплекс и обустроить на задней территории закрытую парковую зону с открытым бассейном, зелёным садом и вечерней подсветкой. На 3D-модели сзади здания визуализирована эта концепция. Спасибо за внимание!`
+  ]
+];
+
+const guideData = [
+  {
+    code: 'ОТЕЛЬ',
+    tabs: ['Приветствие', 'Услуги', 'Ресторан', 'Инфо гостя', 'Контакты', 'Гид по городу', 'Отзыв'],
+    content: [
+      { title: 'Добро пожаловать в Lumar Hotel!', body: 'Мы рады приветствовать вас в Ташкенте. Используйте этот цифровой гид для быстрого доступа к сервисам отеля и полезной информации.' },
+      { title: 'Услуги гостиницы', body: '• Бесплатный высокоскоростной Wi-Fi<br>• Круглосуточная стойка регистрации<br>• Уборка номеров и прачечная<br><i>Подробности и заказ услуг уточняйте на ресепшене.</i>' },
+      { title: 'Ресторан и питание', body: '• Завтрак в формате шведского стола / меню<br>• Обслуживание в номерах<br><i>Актуальное меню и часы работы уточняйте у персонала.</i>' },
+      { title: 'Информация для гостя', body: '• Регистрация при заезде по паспорту<br>• Соблюдение тишины в ночное время<br><i>Точное время заезда и выезда уточняйте на ресепшене.</i>' },
+      { title: 'Контакты отеля', body: '<b>Адрес:</b> г. Ташкент, ул. Кушбеги, 18<br><b>Ресепшен:</b> +998 77 281 20 20<br><b>Сайт:</b> lumar-hotel.uz' },
+      { title: 'Путеводитель по Ташкенту', body: 'Рекомендуем посетить: площадь Амира Темура, комплекс Хазрати Имам, парк Magic City, Ташкентскую телебашню и Чорсу.' },
+      { title: 'Обратная связь (Демо)', body: 'Поделитесь впечатлениями о пребывании в отеле:', isFeedback: true, placeholder: 'Напишите ваш отзыв...', btn: 'Отправить отзыв ✓', sent: '✓ Отзыв принят (Демо)' }
+    ]
+  },
+  {
+    code: 'ПАМЯТКА',
+    tabs: ['Заезд/Выезд', 'Wi-Fi и связь', 'Правила', 'Безопасность', 'Трансфер', 'Экскурсии', 'Вопросы'],
+    content: [
+      { title: 'Порядок заезда и выезда', body: 'Регистрация гостей осуществляется на стойке ресепшен при предъявлении паспорта. Точное время заезда и выезда уточняйте при бронировании.' },
+      { title: 'Беспроводной интернет', body: 'На всей территории гостиницы действует бесплатный Wi-Fi. Логин и пароль указаны на карточке гостя и на стойке регистрации.' },
+      { title: 'Правила проживания', body: '• Соблюдение тишины в ночные часы<br>• Бережное отношение к имуществу номера<br>• Курение разрешено только в специально отведённых зонах.' },
+      { title: 'Безопасность и хранение', body: 'В гостинице работает круглосуточная охрана и видеонаблюдение. Ценные вещи и документы рекомендуем хранить в сейфе.' },
+      { title: 'Транспорт и трансфер', body: 'Сотрудники ресепшен помогут вызвать официальное такси или организовать трансфер в аэропорт и на железнодорожный вокзал.' },
+      { title: 'Достопримечательности рядом', body: 'В пешей и транспортной доступности находятся парки, музеи, торговые центры и национальные рестораны Ташкента.' },
+      { title: 'Быстрый вопрос на ресепшен', body: 'Оставьте сообщение дежурному администратору (демо-режим):', isFeedback: true, placeholder: 'Введите ваш вопрос...', btn: 'Отправить запрос ✓', sent: '✓ Запрос передан (Демо)' }
+    ]
+  }
+];
+
+let currentLang = 0, currentTab = 0;
+function renderGuide() {
+  const langsEl = document.getElementById('langs');
+  const tabsEl = document.getElementById('tabs');
+  const textEl = document.getElementById('guideText');
+  if (!langsEl || !tabsEl || !textEl) return;
+
+  langsEl.innerHTML = guideData.map((l, idx) =>
+    `<button class="${idx === currentLang ? 'active' : ''}" onclick="setGuideLang(${idx})">${l.code}</button>`
+  ).join('');
+
+  const activeData = guideData[currentLang];
+  tabsEl.innerHTML = activeData.tabs.map((t, idx) =>
+    `<button class="${idx === currentTab ? 'active' : ''}" onclick="setGuideTab(${idx})">${t}</button>`
+  ).join('');
+
+  const item = activeData.content[currentTab];
+  let html = `<h4>${item.title}</h4><div>${item.body}</div>`;
+  if (item.isFeedback) {
+    html += `<textarea rows="2" placeholder="${item.placeholder}"></textarea>
+             <button class="send-btn" onclick="this.textContent='${item.sent}';this.style.background='#3b6e4c'">${item.btn}</button>`;
+  }
+  textEl.innerHTML = html;
+}
+window.setGuideLang = (idx) => { currentLang = idx; renderGuide(); };
+window.setGuideTab = (idx) => { currentTab = idx; renderGuide(); };
+
+
+
+// ==================== СВЕРХДЕТАЛИЗИРОВАННАЯ 3D-АРХИТЕКТУРА НА THREE.JS ====================
+const container = document.getElementById('canvas-container');
+const pinsLayer = document.getElementById('pins-layer');
+const hotspotIndices = [0, 1, 3, 4, 7, 8, 9, 12, 13, 17];
+const cameraPresets = [
+  { pos: [0, 8.6, 24.5],  target: [0, 3.6, 0.5] },
+  { pos: [-1.5, 2.3, 4.4],target: [0, 1.35, -1.2] },
+  { pos: [18.5, 14.5, 20.5], target: [0, 4.2, -1.0] },
+  { pos: [-7.2, 5.1, 5.2],target: [-5.2, 4.0, -0.5] },
+  { pos: [1.3, 4.9, 4.9], target: [0, 4.0, -0.5] },
+  { pos: [7.0, 4.9, 4.9], target: [5.2, 4.0, -0.5] },
+  { pos: [-7.2, 8.1, 5.2],target: [-5.2, 7.0, -0.5] },
+  { pos: [7.0, 2.5, 4.9], target: [5.2, 1.2, -0.5] },
+  { pos: [7.3, 8.2, 5.2], target: [5.2, 7.0, -0.5] },
+  { pos: [-6.3, 2.3, 5.1],target: [-5.2, 1.1, 0.2] },
+  { pos: [-5.8, 2.7, 3.7],target: [-5.0, 1.0, -1.0] },
+  { pos: [-2.6, 2.1, 4.9],target: [-1.5, 1.2, 1.5] },
+  { pos: [0, 12.8, 12.2], target: [0, 9.6, -0.5] },
+  { pos: [0, 8.1, 5.1],   target: [0, 7.0, -0.5] },
+  { pos: [1.6, 7.8, 4.4], target: [0, 7.0, -0.5] },
+  { pos: [6.0, 5.1, 4.6], target: [5.2, 4.0, -0.5] },
+  { pos: [6.3, 7.9, 4.6], target: [5.2, 7.0, -0.5] },
+  { pos: [-14.0, 11.8, -22.5], target: [0, 2.2, -9.8] }
+];
+
+let useWebGL = (typeof THREE !== 'undefined');
+let scene, camera, renderer, controls, camLerpActive = false;
+let desiredCamPos, desiredTarget, autoOrbit = false, isNightMode = true;
+let chandelierGroup, floatingLogoMesh, dustParticles, skyDomeMesh;
+let hemiLight, dirLight, rimLight, pointLights = [], fountainRings = [], waterJetParticles = [];
+const pinElements = [];
+
+// Резервный 3D-движок на случай отсутствия интернета
+let fbCanvas, fbCtx, fbCam = { x: 0, y: 3, z: 0, d: 28 }, fbTarget = { x: 0, y: 3, z: 0, d: 28 }, fbAngle = 0.65;
+const fbObjects = [];
+
+function initOffline3D() {
+  fbCanvas = document.createElement('canvas');
+  container.appendChild(fbCanvas);
+  fbCtx = fbCanvas.getContext('2d');
+  const cube = (x,y,z,w,h,d,color) => fbObjects.push({x,y,z,w,h,d,color});
+  const gold='#d6b168', cream='#dfd1ba', wood='#735036', glass='#5a878c', white='#f4ede0', velvet='#3c574b';
+  cube(0,-0.3,0,18,0.5,13,'#2a231c');
+  for(let f=0;f<3;f++){
+    let y=f*3;
+    cube(0,y-0.08,0,16,0.2,8.4,cream);
+    cube(0,y+1.4,-4.1,16,2.8,0.16,glass);
+    for(let x=-7.5;x<=7.5;x+=2.5) cube(x,y+1.4,-4.05,0.14,2.85,0.2,gold);
+    for(let x of [-7.8,-2.6,2.6,7.8]){
+      cube(x,y+1.4,-1.4,0.16,2.8,5.2,cream);
+      cube(x,y+1.4,4.0,0.2,2.8,0.2,gold);
+    }
+  }
+  cube(0,0.65,-1.2,3.4,1.2,0.85,'#26201a'); cube(0,1.3,-1.2,3.6,0.1,1.0,gold);
+  cube(-5.2,0.35,-1.5,2.2,0.5,0.85,velvet); cube(-5.2,0.35,1.4,2.2,0.5,0.85,velvet);
+  for(let x of [4.2,6.2]) for(let z of [-1.4,1.2]) cube(x,0.45,z,1.1,0.8,1.1,white);
+  for(let y of [3,6]){
+    cube(-5.2,y+0.4,-1.4,2.2,0.5,2.6,wood); cube(-5.2,y+0.7,-1.35,2.0,0.25,2.4,white);
+    cube(0,y+0.45,-1.3,2.2,0.8,1.0,wood); cube(5.2,y+0.45,-0.3,2.8,0.8,1.2,'#26201a');
+  }
+  cube(0,9.05,0,16,0.25,8.4,cream);
+  cube(0,0.15,5.2,4.6,0.25,2.4,cream);
+  for(let x of [-2.1,2.1]) cube(x,1.65,5.6,0.3,3.1,0.3,gold);
+  cube(0,3.25,5.1,5.2,0.35,2.6,'#26201a');
+  cube(0,-0.25,-10,22,0.4,11,'#264d2e');
+  cube(0,0.08,-10.5,9.5,0.25,4.6,'#efe7d8');
+  cube(0,0.14,-10.5,8.6,0.22,3.8,'#1ec8e8');
+  for(let wx of [-9.5,9.5]) cube(wx,2.6,-8.5,4.2,5.2,4.8,'#e8decb');
+
+  let dragging = false, lastX = 0, velX = 0;
+  fbCanvas.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; velX = 0; autoOrbit = false; document.getElementById('btn-auto').classList.remove('active'); });
+  window.addEventListener('pointerup', () => dragging = false);
+  window.addEventListener('pointermove', e => { if(dragging){ velX = (e.clientX - lastX)*0.0065; fbAngle += velX; lastX = e.clientX; } });
+  fbCanvas.addEventListener('wheel', e => { fbTarget.d = Math.max(10, Math.min(40, fbTarget.d + e.deltaY*0.015)); });
+
+  hotspotIndices.forEach(slideIdx => {
+    const btn = document.createElement('button');
+    btn.className = 'pin-btn'; btn.textContent = slides[slideIdx][0];
+    btn.onclick = () => go(slideIdx);
+    pinsLayer.appendChild(btn);
+    const t = cameraPresets[slideIdx].target;
+    pinElements.push({ slideIdx, el: btn, x: t[0], y: t[1]+1.1, z: t[2]+0.8 });
+  });
+
+  function proj(x,y,z){
+    let dx=x-fbCam.x, dy=y-fbCam.y, dz=z-fbCam.z;
+    let rx=dx*Math.cos(fbAngle)-dz*Math.sin(fbAngle), rz=dx*Math.sin(fbAngle)+dz*Math.cos(fbAngle);
+    let tilt=0.45, ry=dy*Math.cos(tilt)-rz*Math.sin(tilt), depth=dy*Math.sin(tilt)+rz*Math.cos(tilt);
+    let k=Math.min(fbCanvas.width,fbCanvas.height)*1.05/Math.max(6, fbCam.d-depth);
+    return [fbCanvas.width/2+rx*k, fbCanvas.height*0.52-ry*k, depth];
+  }
+
+  let lastTime = performance.now();
+  function loop(now){
+    requestAnimationFrame(loop);
+    const dt = Math.min(0.05, (now - lastTime) * 0.001); lastTime = now;
+    const smooth = 1 - Math.exp(-3.2 * dt);
+    const r = fbCanvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio||1, 2);
+    if(fbCanvas.width !== Math.round(r.width*dpr) || fbCanvas.height !== Math.round(r.height*dpr)){
+      fbCanvas.width = Math.round(r.width*dpr); fbCanvas.height = Math.round(r.height*dpr);
+    }
+    if(autoOrbit) fbAngle += 0.35 * dt;
+    else if(!dragging && Math.abs(velX) > 0.0001) { fbAngle += velX; velX *= 0.92; }
+    for(let k in fbCam) fbCam[k] += (fbTarget[k]-fbCam[k])*smooth;
+    fbCtx.clearRect(0,0,fbCanvas.width,fbCanvas.height);
+    let faces = [];
+    for(let o of fbObjects){
+      let {x,y,z,w,h,d,color} = o;
+      let v = [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]].map(([a,b,c])=>proj(x+a*w/2,y+b*h/2,z+c*d/2));
+      for(let [ids,shade] of [[[0,1,2,3],0.72],[[1,5,6,2],0.8],[[4,5,6,7],0.94],[[0,4,7,3],0.68],[[3,2,6,7],1.1]]){
+        let p = ids.map(i=>v[i]);
+        faces.push({p, depth: p.reduce((s,a)=>s+a[2],0)/4, color, shade});
+      }
+    }
+    faces.sort((a,b)=>a.depth-b.depth);
+    for(let f of faces){
+      fbCtx.beginPath(); f.p.forEach((p,i)=>i?fbCtx.lineTo(p[0],p[1]):fbCtx.moveTo(p[0],p[1])); fbCtx.closePath();
+      fbCtx.fillStyle = f.color; fbCtx.fill();
+      fbCtx.fillStyle = f.shade<1 ? `rgba(0,0,0,${1-f.shade})` : `rgba(255,255,255,${f.shade-1})`; fbCtx.fill();
+      fbCtx.strokeStyle = 'rgba(40,30,20,0.35)'; fbCtx.lineWidth = 0.8; fbCtx.stroke();
+    }
+    pinElements.forEach(pin => {
+      const p = proj(pin.x, pin.y, pin.z);
+      pin.el.style.left = (p[0]/dpr) + 'px'; pin.el.style.top = (p[1]/dpr) + 'px';
+      pin.el.classList.toggle('selected', pin.slideIdx === current);
+    });
+  }
+  requestAnimationFrame(loop);
+}
+
+// Процедурные PBR-текстуры высокого разрешения (Diffuse + Roughness/Bump)
+function createMarbleTextures(baseColor, veinColor, secondaryVein) {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 1024;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = baseColor; ctx.fillRect(0, 0, 1024, 1024);
+
+  // Мягкие облачные переходы минерала
+  for (let k = 0; k < 24; k++) {
+    const gx = Math.random() * 1024, gy = Math.random() * 1024, gr = 120 + Math.random() * 240;
+    const grad = ctx.createRadialGradient(gx, gy, 10, gx, gy, gr);
+    grad.addColorStop(0, secondaryVein);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = 0.14;
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 1024, 1024);
+  }
+
+  // Тонкие кристаллические прожилки мрамора
+  ctx.strokeStyle = veinColor; ctx.lineCap = 'round';
+  for (let i = 0; i < 48; i++) {
+    ctx.lineWidth = Math.random() * 2.8 + 0.4;
+    ctx.globalAlpha = Math.random() * 0.34 + 0.06;
+    ctx.beginPath();
+    let x = Math.random() * 1024, y = 0; ctx.moveTo(x, y);
+    while (y < 1024) { y += 26; x += (Math.random() - 0.48) * 44; ctx.lineTo(x, y); }
+    ctx.stroke();
+  }
+
+  // Полированные швы мраморных плит
+  ctx.globalAlpha = 0.22; ctx.lineWidth = 2; ctx.strokeStyle = '#6e5a3e';
+  for (let g = 0; g <= 1024; g += 256) {
+    ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, 1024); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(1024, g); ctx.stroke();
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(4, 3);
+  return map;
+}
+
+function createWoodTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#58371f'; ctx.fillRect(0, 0, 512, 512);
+  for (let y = 0; y < 512; y += 2) {
+    const wave = Math.sin(y * 0.06) * 14;
+    ctx.fillStyle = y % 6 === 0 ? 'rgba(24,11,4,0.26)' : 'rgba(182,126,74,0.16)';
+    ctx.fillRect(0, y, 512, 1.5);
+    if (y % 32 === 0) {
+      ctx.fillStyle = 'rgba(30,15,6,0.2)';
+      ctx.fillRect(wave, y, 512, 1);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function createCarpetTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#1e332c'; ctx.fillRect(0, 0, 512, 512);
+  ctx.strokeStyle = '#d9b366'; ctx.lineWidth = 16; ctx.strokeRect(20, 20, 472, 472);
+  ctx.lineWidth = 4; ctx.strokeRect(42, 42, 428, 428);
+  ctx.save(); ctx.translate(256, 256);
+  for (let r = 0; r < 12; r++) {
+    ctx.rotate(Math.PI / 6);
+    ctx.strokeStyle = 'rgba(226, 188, 112, 0.36)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-85, -85, 170, 170);
+  }
+  ctx.beginPath(); ctx.arc(0, 0, 46, 0, Math.PI * 2);
+  ctx.strokeStyle = '#e2bc70'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.restore();
+  return new THREE.CanvasTexture(c);
+}
+
+function createPoolWaterTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#14b8d9'; ctx.fillRect(0, 0, 512, 512);
+  // Каустика (блики воды на дне бассейна)
+  for (let i = 0; i < 65; i++) {
+    const x = Math.random() * 512, y = Math.random() * 512, r = 18 + Math.random() * 42;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(195, 248, 255, 0.28)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, 2);
+  return tex;
+}
+
+function initWebGL3D() {
+  desiredCamPos = new THREE.Vector3(...cameraPresets[0].pos);
+  desiredTarget = new THREE.Vector3(...cameraPresets[0].target);
+
+  scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x090706, 0.011);
+
+  camera = new THREE.PerspectiveCamera(41, window.innerWidth / window.innerHeight, 0.1, 220);
+  camera.position.copy(desiredCamPos);
+
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.25;
+  container.appendChild(renderer.domElement);
+
+  if (typeof THREE.OrbitControls !== 'undefined') {
+    controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.04;
+    controls.rotateSpeed = 0.65;
+    controls.zoomSpeed = 0.78;
+    controls.panSpeed = 0.75;
+    controls.maxPolarAngle = Math.PI * 0.485;
+    controls.minDistance = 2.2;
+    controls.maxDistance = 48;
+    controls.target.copy(desiredTarget);
+    controls.addEventListener('start', () => {
+      camLerpActive = false;
+      if (autoOrbit) { autoOrbit = false; document.getElementById('btn-auto').classList.remove('active'); }
+    });
+  }
+
+  // ===== АТМОСФЕРНЫЙ КУПОЛ НЕБА (ГРАДИЕНТ НОЧЬ / ЗАКАТ) =====
+  const skyCanvas = document.createElement('canvas'); skyCanvas.width = 64; skyCanvas.height = 256;
+  const skCtx = skyCanvas.getContext('2d');
+  const skGrad = skCtx.createLinearGradient(0, 0, 0, 256);
+  skGrad.addColorStop(0, '#06080f');
+  skGrad.addColorStop(0.55, '#17130f');
+  skGrad.addColorStop(1, '#2b2016');
+  skCtx.fillStyle = skGrad; skCtx.fillRect(0, 0, 64, 256);
+  const skyMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(skyCanvas), side: THREE.BackSide, depthWrite: false });
+  skyDomeMesh = new THREE.Mesh(new THREE.SphereGeometry(95, 24, 24), skyMat);
+  scene.add(skyDomeMesh);
+
+  // ===== ТРЁХТОЧЕЧНОЕ СТУДИЙНОЕ + АРХИТЕКТУРНОЕ ОСВЕЩЕНИЕ =====
+  hemiLight = new THREE.HemisphereLight(0xffe9c4, 0x261d15, 0.78);
+  scene.add(hemiLight);
+
+  dirLight = new THREE.DirectionalLight(0xffebd2, 1.25);
+  dirLight.position.set(20, 32, 22);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.width = 2048;
+  dirLight.shadow.mapSize.height = 2048;
+  const d = 22;
+  dirLight.shadow.camera.left = -d; dirLight.shadow.camera.right = d;
+  dirLight.shadow.camera.top = d; dirLight.shadow.camera.bottom = -d;
+  scene.add(dirLight);
+
+  // Контровой свет сзади (подчёркивает силуэт крыши, бассейна и сада)
+  rimLight = new THREE.DirectionalLight(0x7ab8ff, 0.45);
+  rimLight.position.set(-18, 18, -24);
+  scene.add(rimLight);
+
+  [[-5,2.3,0,0xffcf80,0.95],[0,2.45,0.4,0xffe4b5,1.25],[5,2.3,0,0xffcf80,0.95],
+   [-5,5.3,0,0xffd796,0.85],[0,5.3,0,0xffdfb0,0.85],[5,5.3,0,0xffd796,0.85],
+   [-5,8.3,0,0xffd796,0.85],[0,8.3,0,0xffe5bd,0.95],[5,8.3,0,0xffd796,0.85],
+   [0,10.8,0,0xffd48f,1.05],[0,2.5,5.8,0xffcf82,1.15]
+  ].forEach(([x,y,z,col,int]) => {
+    const pt = new THREE.PointLight(col, int, 13, 1.5);
+    pt.position.set(x, y, z);
+    scene.add(pt);
+    pointLights.push({ light: pt, baseInt: int });
+  });
+
+  // ===== ПРЕМИУМ PBR-МАТЕРИАЛЫ =====
+  const marbleLightTex = createMarbleTextures('#f2eadb', '#9e8868', '#dfd2bc');
+  const marbleDarkTex = createMarbleTextures('#1b1612', '#d6b06b', '#2e251d');
+  const matMarbleFloor = new THREE.MeshStandardMaterial({ map: marbleLightTex, bumpMap: marbleLightTex, bumpScale: 0.015, roughness: 0.14, metalness: 0.15 });
+  const matMarbleDark = new THREE.MeshStandardMaterial({ map: marbleDarkTex, bumpMap: marbleDarkTex, bumpScale: 0.015, roughness: 0.12, metalness: 0.25 });
+  const matWood = new THREE.MeshStandardMaterial({ map: createWoodTexture(), roughness: 0.34, metalness: 0.08 });
+  const matGold = new THREE.MeshStandardMaterial({ color: 0xe3be72, roughness: 0.18, metalness: 0.92 });
+  const matGlass = new THREE.MeshPhysicalMaterial({ color: 0x9ec9cf, transparent: true, opacity: 0.28, roughness: 0.05, metalness: 0.15 });
+  const matWater = new THREE.MeshPhysicalMaterial({ map: createPoolWaterTexture(), color: 0x2cc5e8, transparent: true, opacity: 0.82, roughness: 0.06, metalness: 0.15 });
+  const matCreamWall = new THREE.MeshStandardMaterial({ color: 0xeae0ce, roughness: 0.58 });
+  const matFabric = new THREE.MeshStandardMaterial({ color: 0xd4c2a8, roughness: 0.78 });
+  const matVelvet = new THREE.MeshStandardMaterial({ color: 0x234036, roughness: 0.72 });
+  const matWhiteSheet = new THREE.MeshStandardMaterial({ color: 0xfdfaf5, roughness: 0.52 });
+  const matPlant = new THREE.MeshStandardMaterial({ color: 0x2f5c38, roughness: 0.58 });
+  const matCarpet = new THREE.MeshStandardMaterial({ map: createCarpetTexture(), roughness: 0.85 });
+  const matBulb = new THREE.MeshStandardMaterial({ color: 0xfff6db, emissive: 0xffcf6e, emissiveIntensity: 1.6 });
+
+  const addBox = (w, h, d, mat, x, y, z, cast = true, receive = true) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = receive;
+    scene.add(m); return m;
+  };
+  const addCyl = (rt, rb, h, seg, mat, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
+    m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
+    scene.add(m); return m;
+  };
+
+  // ===== ГЛАВНЫЙ СТИЛОБАТ И ПЛОЩАДЬ КОМПЛЕКСА =====
+  addBox(30, 0.5, 33, matMarbleDark, 0, -0.25, -2.8, false, true);
+  addBox(30.2, 0.1, 33.2, matGold, 0, -0.02, -2.8, false, false);
+
+  // ===== ПРОЕКТ РАСШИРЕНИЯ (СЗАДИ ЗДАНИЯ): КУРОРТНЫЙ САД И БАССЕЙН =====
+  const matPoolWater = new THREE.MeshPhysicalMaterial({
+    map: createPoolWaterTexture(), color: 0x16d2f5, emissive: 0x0b5873, emissiveIntensity: 0.55,
+    transparent: true, opacity: 0.88, roughness: 0.05, metalness: 0.12
+  });
+  const matGrass = new THREE.MeshStandardMaterial({ color: 0x224a2a, roughness: 0.88 });
+  const matWoodDeck = new THREE.MeshStandardMaterial({ map: createWoodTexture(), color: 0xa67449, roughness: 0.48 });
+
+  // Парковый газон и дорожки
+  addBox(27.5, 0.06, 12.6, matGrass, 0, 0.03, -11.8, false, true);
+  addBox(14.4, 0.09, 8.0, matWoodDeck, 0, 0.05, -11.3, false, true);
+  addBox(14.55, 0.04, 8.15, matGold, 0, 0.08, -11.3, false, false);
+
+  // Бассейн с мраморными ступенями, бортиком и подводной подсветкой
+  addBox(10.4, 0.3, 5.0, matMarbleFloor, 0, 0.15, -11.3, true, true);
+  addBox(9.5, 0.25, 4.2, matPoolWater, 0, 0.19, -11.3, false, false);
+  // Золотые поручни спуска в бассейн
+  for (const rx of [-3.8, -3.3]) {
+    addCyl(0.03, 0.03, 0.75, 10, matGold, rx, 0.55, -9.25);
+  }
+  const poolLight = new THREE.PointLight(0x2ce6ff, 1.5, 16, 1.4);
+  poolLight.position.set(0, 1.3, -11.3);
+  scene.add(poolLight);
+  pointLights.push({ light: poolLight, baseInt: 1.5 });
+
+  // Шезлонги с полотенцами и золотыми зонтиками у бассейна
+  for (const lx of [-3.4, -1.15, 1.15, 3.4]) {
+    addBox(0.78, 0.18, 1.9, matWhiteSheet, lx, 0.2, -7.85);
+    addBox(0.78, 0.36, 0.46, matVelvet, lx, 0.33, -7.12);
+    addBox(0.55, 0.03, 1.1, matGold, lx, 0.3, -8.0);
+  }
+  for (const ux of [-2.25, 2.25]) {
+    addCyl(0.05, 0.05, 2.35, 12, matGold, ux, 1.22, -7.65);
+    const umbrella = new THREE.Mesh(new THREE.ConeGeometry(1.4, 0.46, 20), matCreamWall);
+    umbrella.position.set(ux, 2.38, -7.65); umbrella.castShadow = true; scene.add(umbrella);
+  }
+
+  // Перспективные крылья расширения отеля (слева и справа сзади)
+  for (const wingX of [-10.6, 10.6]) {
+    addBox(4.6, 5.8, 5.4, matCreamWall, wingX, 2.9, -8.6);
+    addBox(4.76, 0.14, 5.56, matGold, wingX, 2.95, -8.6);
+    addBox(4.76, 0.18, 5.56, matMarbleDark, wingX, 5.85, -8.6);
+    addBox(4.86, 0.08, 5.66, matGold, wingX, 5.96, -8.6);
+    addBox(0.14, 4.8, 4.4, matGlass, wingX + (wingX < 0 ? 2.31 : -2.31), 2.9, -8.6, false, false);
+  }
+
+  // Пышные садовые деревья с многоярусными кронами
+  for (const gx of [-12.2, -9.0, -5.8, 5.8, 9.0, 12.2]) {
+    addCyl(0.16, 0.24, 1.5, 12, matWood, gx, 0.75, -16.8);
+    const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.0, 1), matPlant);
+    c1.position.set(gx, 1.95, -16.8); c1.castShadow = true; scene.add(c1);
+    const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 1), matPlant);
+    c2.position.set(gx + 0.32, 2.58, -16.6); c2.castShadow = true; scene.add(c2);
+  }
+  // Уютные садовые беседки-перголы с диванами и вечерними светильниками
+  for (const px of [-10.2, 10.2]) {
+    addBox(3.4, 0.12, 3.4, matMarbleFloor, px, 0.12, -14.5);
+    for (const dx of [-1.5, 1.5]) for (const dz of [-1.5, 1.5]) {
+      addCyl(0.07, 0.07, 2.5, 12, matGold, px + dx, 1.35, -14.5 + dz);
+    }
+    addBox(3.7, 0.14, 3.7, matWood, px, 2.65, -14.5);
+    addBox(3.82, 0.06, 3.82, matGold, px, 2.74, -14.5);
+    const gLight = new THREE.PointLight(0xffcf75, 1.0, 9, 1.5);
+    gLight.position.set(px, 2.25, -14.5);
+    scene.add(gLight);
+    pointLights.push({ light: gLight, baseInt: 1.0 });
+  }
+
+  // ===== ПАРАДНЫЙ ВХОД, КОВРОВАЯ ДОРОЖКА И ДВА ЖИВЫХ ФОНТАНА =====
+  addBox(5.6, 0.16, 3.4, matCreamWall, 0, 0.08, 5.6);
+  addBox(3.5, 0.05, 3.8, matVelvet, 0, 0.17, 5.8);
+  addBox(3.68, 0.04, 3.8, matGold, 0, 0.165, 5.8);
+
+  for (const fx of [-6.8, 6.8]) {
+    addCyl(1.55, 1.7, 0.4, 32, matMarbleDark, fx, 0.2, 7.8);
+    addCyl(1.62, 1.62, 0.07, 32, matGold, fx, 0.41, 7.8);
+    addCyl(1.4, 1.4, 0.34, 32, matWater, fx, 0.23, 7.8);
+    addCyl(0.22, 0.34, 0.95, 20, matGold, fx, 0.6, 7.8);
+    const fRing = new THREE.Mesh(new THREE.TorusGeometry(0.65, 0.03, 10, 32), matWater);
+    fRing.rotation.x = Math.PI / 2;
+    fRing.position.set(fx, 0.95, 7.8);
+    scene.add(fRing);
+    fountainRings.push(fRing);
+  }
+
+  // Уличные классические фонари по периметру площади
+  for (const lx of [-11.2, -4.4, 4.4, 11.2]) {
+    addCyl(0.08, 0.15, 2.9, 14, matGold, lx, 1.45, 10.2);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 16), matBulb);
+    bulb.position.set(lx, 3.0, 10.2);
+    scene.add(bulb);
+  }
+
+  // Колоннада и портик главного входа
+  for (const cx of [-2.3, 2.3]) {
+    addCyl(0.21, 0.26, 3.25, 24, matGold, cx, 1.72, 6.4);
+    addBox(0.64, 0.25, 0.64, matMarbleDark, cx, 0.2, 6.4);
+  }
+  addBox(5.8, 0.38, 3.1, matMarbleDark, 0, 3.4, 5.5);
+  addBox(5.94, 0.12, 3.24, matGold, 0, 3.6, 5.5);
+
+  // Светящаяся вывеска LUMAR HOTEL с золотой рамкой
+  const signCanvas = document.createElement('canvas'); signCanvas.width = 640; signCanvas.height = 112;
+  const sctx = signCanvas.getContext('2d');
+  sctx.fillStyle = '#120e0a'; sctx.fillRect(0, 0, 640, 112);
+  sctx.strokeStyle = '#e3be72'; sctx.lineWidth = 6; sctx.strokeRect(5, 5, 630, 102);
+  sctx.fillStyle = '#fff0cf'; sctx.font = 'bold 44px Georgia, serif'; sctx.textAlign = 'center'; sctx.textBaseline = 'middle';
+  sctx.fillText('LUMAR HOTEL', 320, 56);
+  const signMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(4.3, 0.75, 0.16),
+    new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(signCanvas), roughness: 0.22, metalness: 0.5 })
+  );
+  signMesh.position.set(0, 4.08, 5.5); scene.add(signMesh);
+
+  // ===== 3 ЭТАЖА ОСНОВНОГО ЗДАНИЯ ОТЕЛЯ =====
+  for (let f = 0; f < 3; f++) {
+    const y = f * 3.0;
+    addBox(16.6, 0.22, 8.9, matMarbleFloor, 0, y + 0.05, 0, true, true);
+    addBox(16.72, 0.08, 9.02, matGold, 0, y + 0.16, 0, false, false);
+    addBox(16.4, 2.82, 0.14, matGlass, 0, y + 1.5, -4.25, false, false);
+    for (let px = -7.8; px <= 7.8; px += 2.6) addBox(0.15, 2.86, 0.24, matGold, px, y + 1.5, -4.2);
+    for (const wx of [-8.1, -2.7, 2.7, 8.1]) {
+      addBox(0.16, 2.82, 5.6, matCreamWall, wx, y + 1.5, -1.4);
+      addCyl(0.13, 0.13, 2.86, 18, matGold, wx, y + 1.5, 4.25);
+    }
+    for (const rx of [-5.2, 0, 5.2]) {
+      addBox(4.2, 0.02, 5.3, matCarpet, rx, y + 0.17, 0.4, false, true);
+      addCyl(0.25, 0.18, 0.48, 16, matGold, rx + 2.05, y + 0.36, -3.35);
+      const foliage = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46, 1), matPlant);
+      foliage.position.set(rx + 2.05, y + 0.9, -3.35); foliage.castShadow = true; scene.add(foliage);
+    }
+  }
+
+  // ===== 1-Й ЭТАЖ: РЕСЕПШЕН, ЛОББИ, РЕСТОРАН =====
+  addBox(3.6, 1.15, 0.9, matMarbleDark, 0, 0.72, -1.2);
+  addBox(3.76, 0.1, 1.06, matGold, 0, 1.32, -1.2);
+  addBox(2.4, 0.72, 0.08, matWood, 0, 0.75, -0.73);
+  addBox(3.9, 2.35, 0.16, matWood, 0, 1.32, -3.68);
+  addBox(2.5, 1.15, 0.08, matGold, 0, 1.58, -3.58);
+
+  // Трёхъярусная хрустально-золотая люстра
+  chandelierGroup = new THREE.Group();
+  chandelierGroup.position.set(0, 2.68, 0.8);
+  const r1 = new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.032, 14, 36), matGold); r1.rotation.x = Math.PI / 2;
+  const r2 = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.026, 14, 28), matGold); r2.rotation.x = Math.PI / 2; r2.position.y = -0.22;
+  const r3 = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.022, 12, 22), matBulb); r3.rotation.x = Math.PI / 2; r3.position.y = -0.4;
+  chandelierGroup.add(r1, r2, r3); scene.add(chandelierGroup);
+
+  const addSofa = (x, y, z, rotY = 0) => {
+    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rotY;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.42, 0.85), matVelvet); base.position.y = 0.35; base.castShadow = true;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.55, 0.2), matVelvet); back.position.set(0, 0.72, -0.32); back.castShadow = true;
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.48, 0.85), matFabric); armL.position.set(-1.0, 0.52, 0);
+    const armR = armL.clone(); armR.position.x = 1.0;
+    g.add(base, back, armL, armR); scene.add(g);
+  };
+  const addCoffeeTable = (x, y, z, w = 1.35, d = 0.85) => {
+    addBox(w, 0.07, d, matMarbleDark, x, y + 0.52, z);
+    addBox(w + 0.04, 0.03, d + 0.04, matGold, x, y + 0.48, z);
+    addCyl(0.05, 0.05, 0.38, 12, matGold, x - w * 0.35, y + 0.3, z);
+    addCyl(0.05, 0.05, 0.38, 12, matGold, x + w * 0.35, y + 0.3, z);
+  };
+  addSofa(-5.2, 0, -1.6, 0); addSofa(-5.2, 0, 1.4, Math.PI); addCoffeeTable(-5.2, 0, -0.1);
+
+  const addDiningSet = (x, y, z) => {
+    addCyl(0.58, 0.58, 0.06, 24, matWhiteSheet, x, y + 0.82, z);
+    addCyl(0.06, 0.22, 0.7, 16, matGold, x, y + 0.45, z);
+    for (const dz of [-0.78, 0.78]) {
+      addBox(0.46, 0.08, 0.46, matFabric, x, y + 0.52, z + dz);
+      addBox(0.46, 0.48, 0.08, matWood, x, y + 0.76, z + dz + (dz > 0 ? 0.2 : -0.2));
+    }
+  };
+  addDiningSet(4.1, 0, -1.5); addDiningSet(6.3, 0, -1.5); addDiningSet(4.1, 0, 1.2); addDiningSet(6.3, 0, 1.2);
+
+  // ===== 2-Й И 3-Й ЭТАЖИ =====
+  for (const y of [3.0, 6.0]) {
+    addBox(2.2, 0.42, 2.6, matWood, -5.2, y + 0.36, -1.4);
+    addBox(2.05, 0.24, 2.45, matWhiteSheet, -5.2, y + 0.68, -1.35);
+    addBox(2.05, 0.14, 1.1, matVelvet, -5.2, y + 0.82, -0.7);
+    addBox(0.75, 0.14, 0.45, matWhiteSheet, -5.7, y + 0.85, -2.25);
+    addBox(0.75, 0.14, 0.45, matWhiteSheet, -4.7, y + 0.85, -2.25);
+    addBox(2.4, 1.15, 0.14, matFabric, -5.2, y + 1.05, -2.72);
+    for (const tx of [-6.65, -3.75]) {
+      addBox(0.52, 0.55, 0.5, matWood, tx, y + 0.42, -2.35);
+      addCyl(0.14, 0.18, 0.24, 16, matGold, tx, y + 0.85, -2.35);
+    }
+    addBox(2.2, 0.08, 1.0, matWood, 0, y + 0.82, -1.3);
+    addBox(0.12, 0.68, 0.9, matGold, -0.95, y + 0.46, -1.3);
+    addBox(0.12, 0.68, 0.9, matGold, 0.95, y + 0.46, -1.3);
+    addBox(0.85, 0.52, 0.06, matMarbleDark, 0, y + 1.22, -1.35);
+    addBox(0.78, 0.45, 0.07, new THREE.MeshStandardMaterial({ color: 0xe3be72, emissive: 0x755722, emissiveIntensity: 0.75 }), 0, y + 1.22, -1.34);
+    addSofa(0, y, 1.6, Math.PI);
+
+    addBox(2.8, 0.09, 1.25, matMarbleDark, 5.2, y + 0.82, -0.3);
+    addBox(2.86, 0.04, 1.31, matGold, 5.2, y + 0.78, -0.3);
+    for (const cx of [4.3, 5.2, 6.1]) {
+      addBox(0.45, 0.08, 0.45, matVelvet, cx, y + 0.52, -1.15);
+      addBox(0.45, 0.08, 0.45, matVelvet, cx, y + 0.52, 0.55);
+    }
+    addBox(2.8, 1.25, 0.08, matWhiteSheet, 5.2, y + 1.65, -3.85);
+    addBox(2.9, 1.33, 0.05, matGold, 5.2, y + 1.65, -3.88);
+  }
+
+  // ===== ПАНОРАМНАЯ ТЕРРАСА НА КРЫШЕ =====
+  addBox(16.6, 0.25, 8.9, matMarbleFloor, 0, 9.05, 0, true, true);
+  addBox(16.72, 0.08, 9.02, matGold, 0, 9.18, 0, false, false);
+  addBox(16.5, 0.95, 0.08, matGlass, 0, 9.65, 4.35, false, false);
+  addBox(16.5, 0.95, 0.08, matGlass, 0, 9.65, -4.35, false, false);
+  addBox(0.08, 0.95, 8.7, matGlass, -8.2, 9.65, 0, false, false);
+  addBox(0.08, 0.95, 8.7, matGlass, 8.2, 9.65, 0, false, false);
+  addBox(16.6, 0.06, 0.12, matGold, 0, 10.14, 4.35);
+  addBox(16.6, 0.06, 0.12, matGold, 0, 10.14, -4.35);
+  addBox(0.12, 0.06, 8.8, matGold, -8.2, 10.14, 0);
+  addBox(0.12, 0.06, 8.8, matGold, 8.2, 10.14, 0);
+
+  addSofa(-4.5, 9.15, -1.2, 0); addCoffeeTable(-4.5, 9.15, 0.2);
+  addSofa(4.5, 9.15, -1.2, 0); addCoffeeTable(4.5, 9.15, 0.2);
+
+  // Парящий золотой кристалл Lumar над террасой
+  floatingLogoMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 0), matGold);
+  floatingLogoMesh.position.set(0, 10.9, 0);
+  scene.add(floatingLogoMesh);
+
+  // Золотые частицы в воздухе
+  const pCount = 240;
+  const pGeo = new THREE.BufferGeometry();
+  const pPos = new Float32Array(pCount * 3);
+  for (let i = 0; i < pCount; i++) {
+    pPos[i * 3] = (Math.random() - 0.5) * 28;
+    pPos[i * 3 + 1] = Math.random() * 14;
+    pPos[i * 3 + 2] = (Math.random() - 0.5) * 28;
+  }
+  pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+  dustParticles = new THREE.Points(pGeo, new THREE.PointsMaterial({ color: 0xf7d88b, size: 0.095, transparent: true, opacity: 0.7 }));
+  scene.add(dustParticles);
+
+  hotspotIndices.forEach((slideIdx) => {
+    const btn = document.createElement('button');
+    btn.className = 'pin-btn';
+    btn.textContent = slides[slideIdx][0];
+    btn.onclick = () => go(slideIdx);
+    pinsLayer.appendChild(btn);
+    const t = cameraPresets[slideIdx].target;
+    pinElements.push({ slideIdx, el: btn, pos3D: new THREE.Vector3(t[0], t[1] + 0.85, t[2] + 0.8) });
+  });
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  const tempVec = new THREE.Vector3();
+  let lastFrameTime = performance.now();
+
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastFrameTime) * 0.001);
+    lastFrameTime = now;
+    const time = now * 0.001;
+    const camSmooth = 1 - Math.exp(-2.8 * dt);
+
+    if (chandelierGroup) chandelierGroup.rotation.y = time * 0.34;
+    if (floatingLogoMesh) {
+      floatingLogoMesh.rotation.y = time * 0.78;
+      floatingLogoMesh.position.y = 10.85 + Math.sin(time * 1.8) * 0.16;
+    }
+    if (dustParticles) dustParticles.rotation.y = time * 0.025;
+    fountainRings.forEach((ring, i) => {
+      const s = 0.55 + (((time * 0.65) + i * 0.35) % 1) * 0.95;
+      ring.scale.set(s, s, 1);
+    });
+
+    if (camLerpActive) {
+      camera.position.lerp(desiredCamPos, camSmooth);
+      if (controls) controls.target.lerp(desiredTarget, camSmooth * 1.15);
+      else camera.lookAt(desiredTarget);
+      if (camera.position.distanceTo(desiredCamPos) < 0.025 &&
+          (!controls || controls.target.distanceTo(desiredTarget) < 0.025)) {
+        camera.position.copy(desiredCamPos);
+        if (controls) controls.target.copy(desiredTarget);
+        camLerpActive = false;
+      }
+    } else if (controls && autoOrbit) {
+      controls.autoRotate = true;
+      controls.autoRotateSpeed = 0.95;
+    } else if (controls) {
+      controls.autoRotate = false;
+    }
+
+    if (controls) controls.update();
+
+    const w = window.innerWidth, h = window.innerHeight;
+    pinElements.forEach((pin) => {
+      tempVec.copy(pin.pos3D).project(camera);
+      const x = (tempVec.x * 0.5 + 0.5) * w, y = (-tempVec.y * 0.5 + 0.5) * h;
+      if (tempVec.z > 1 || x < -60 || x > w + 60 || y < 50 || y > h - 50) {
+        pin.el.style.opacity = '0'; pin.el.style.pointerEvents = 'none';
+      } else {
+        pin.el.style.opacity = '1'; pin.el.style.pointerEvents = 'auto';
+        pin.el.style.left = x.toFixed(1) + 'px'; pin.el.style.top = y.toFixed(1) + 'px';
+      }
+      const activeTarget = cameraPresets[current].target;
+      const pinTarget = cameraPresets[pin.slideIdx].target;
+      const isSelected = (pin.slideIdx === current) ||
+        (Math.hypot(activeTarget[0] - pinTarget[0], activeTarget[1] - pinTarget[1]) < 0.8 && current !== 2 && current !== 17);
+      pin.el.classList.toggle('selected', isSelected);
+    });
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(animate);
+}
+
+let current = 0, showNotes = false;
+const panelEl = document.getElementById('panel');
+const navEl = document.getElementById('nav');
+const drawerEl = document.getElementById('drawer');
+
+slides.forEach((s, idx) => navEl.add(new Option(`${String(idx + 1).padStart(2, '0')}. ${s[0]} — ${s[1]}`, idx)));
+
+function go(idx) {
+  current = Math.max(0, Math.min(slides.length - 1, idx));
+  const slide = slides[current];
+  const preset = cameraPresets[current];
+
+  if (useWebGL) {
+    desiredCamPos.set(...preset.pos);
+    desiredTarget.set(...preset.target);
+    camLerpActive = true;
+  } else {
+    const t = preset.target;
+    fbTarget = (current === 0 || current === 2 || current === 17)
+      ? { x: 0, y: 4, z: 0, d: 29 }
+      : { x: t[0], y: t[1], z: t[2], d: 14 };
+  }
+
+  if (autoOrbit) {
+    autoOrbit = false;
+    document.getElementById('btn-auto').classList.remove('active');
+  }
+
+  navEl.value = current;
+  document.getElementById('zone-stage').textContent = `Раздел ${String(current + 1).padStart(2, '0')} / 18`;
+  document.getElementById('zone-title').textContent = slide[0];
+  document.getElementById('progress-bar').style.width = `${((current + 1) / slides.length) * 100}%`;
+
+  const sectionTag = (current >= 13 && current <= 16)
+    ? 'II. АВТОРСКИЙ ПРОЕКТ • ЦИФРОВОЙ ГИД ГОСТЯ'
+    : 'I. ПРОИЗВОДСТВЕННАЯ ПРАКТИКА • LUMAR HOTEL';
+
+  panelEl.innerHTML = `
+    <div class="slide-fade">
+      <div class="tag">${sectionTag} • ${String(current + 1).padStart(2, '0')}</div>
+      <h1>${slide[1]}</h1>
+      ${slide[2]}
+      <div id="notes" ${showNotes ? '' : 'hidden'}>
+        <h2>Текст выступления для защиты</h2>
+        <p style="margin:0">${slide[3]}</p>
+      </div>
+    </div>
+  `;
+  panelEl.scrollTo({ top: 0, behavior: 'smooth' });
+  if (drawerEl.classList.contains('collapsed') && window.innerWidth > 860) {
+    drawerEl.classList.remove('collapsed');
+  }
+  if (current === 14) renderGuide();
+}
+
+navEl.onchange = () => go(Number(navEl.value));
+document.getElementById('prev').onclick = () => go(current - 1);
+document.getElementById('next').onclick = () => go(current + 1);
+document.getElementById('speech').onclick = function() {
+  showNotes = !showNotes;
+  this.classList.toggle('active', showNotes);
+  const notesBox = document.getElementById('notes');
+  if (notesBox) { notesBox.hidden = !showNotes; if (showNotes) notesBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+};
+window.focusRearGarden = () => {
+  if (useWebGL) { desiredCamPos.set(-14.0, 11.8, -22.5); desiredTarget.set(0, 2.2, -9.8); camLerpActive = true; }
+  else { fbTarget = { x: 0, y: 3, z: -8, d: 22 }; }
+};
+document.getElementById('btn-garden').onclick = () => go(17);
+document.getElementById('btn-overview').onclick = () => {
+  if (useWebGL) { desiredCamPos.set(18.5, 14.5, 20.5); desiredTarget.set(0, 4.2, -1.0); camLerpActive = true; }
+  else { fbTarget = { x: 0, y: 4, z: 0, d: 29 }; }
+};
+document.getElementById('btn-auto').onclick = function() {
+  autoOrbit = !autoOrbit; camLerpActive = false; this.classList.toggle('active', autoOrbit);
+};
+document.getElementById('btn-night').onclick = function() {
+  isNightMode = !isNightMode;
+  this.classList.toggle('active', !isNightMode);
+  if (useWebGL && hemiLight && dirLight) {
+    if (isNightMode) {
+      hemiLight.intensity = 0.78; dirLight.intensity = 1.25;
+      if (rimLight) rimLight.color.setHex(0x7ab8ff);
+      scene.fog.color.setHex(0x090706);
+      pointLights.forEach(p => p.light.intensity = p.baseInt);
+    } else {
+      hemiLight.intensity = 1.45; dirLight.intensity = 1.85; dirLight.color.setHex(0xffd59e);
+      if (rimLight) rimLight.color.setHex(0xffb86c);
+      scene.fog.color.setHex(0x2e2217);
+      pointLights.forEach(p => p.light.intensity = p.baseInt * 0.65);
+    }
+  }
+};
+document.getElementById('btn-toggle-panel').onclick = function() {
+  drawerEl.classList.toggle('collapsed');
+  this.classList.toggle('active', !drawerEl.classList.contains('collapsed'));
+};
+document.getElementById('btn-toggle-panel').classList.add('active');
+document.getElementById('btn-full').onclick = () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+  else document.exitFullscreen?.();
+};
+document.addEventListener('keydown', (e) => {
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') go(current + 1);
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(current - 1);
+});
+
+try {
+  if (useWebGL) initWebGL3D();
+  else initOffline3D();
+} catch (err) {
+  useWebGL = false;
+  container.innerHTML = '';
+  initOffline3D();
+}
+go(0);
+</script>
+</body>
+</html>
